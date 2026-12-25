@@ -1,0 +1,10 @@
+<resources>
+    <color name="maya_background">#FF080510</color>
+    <color name="maya_surface">#FF120B1F</color>
+    <color name="maya_card">#FF1B1230</color>
+    <color name="maya_primary">#FF9B5CFF</color>
+    <color name="maya_secondary">#FFC084FC</color>
+    <color name="maya_accent">#FF06D6D6</color>
+    <color name="maya_text">#FFFFFFFF</color>
+    <color name="maya_muted">#FFB9AEC9</color>
+</resources>
