@@ -277,6 +277,75 @@ class PhoneControlEngine(private val context: Context) {
         return ActionResult(ok, if (ok) "Opened Clock to confirm alarm." else "No Clock app supports setting alarms.", intent = MayaIntent.REMINDER)
     }
 
+    fun setSystemTimer(seconds: Int, message: String = "MAYA Timer"): ActionResult {
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+            putExtra(AlarmClock.EXTRA_LENGTH, seconds.coerceAtLeast(1))
+            putExtra(AlarmClock.EXTRA_MESSAGE, message)
+            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+        }
+        val ok = openIntentSafely(intent)
+        return ActionResult(ok, if (ok) "Opened Clock timer." else "No Clock app supports timers.", intent = MayaIntent.REMINDER)
+    }
+
+    fun addCalendarEvent(title: String, startMillis: Long = System.currentTimeMillis() + 3600_000L): ActionResult {
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = android.provider.CalendarContract.Events.CONTENT_URI
+            putExtra(android.provider.CalendarContract.Events.TITLE, title)
+            putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
+            putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, startMillis + 3600_000L)
+        }
+        val ok = openIntentSafely(intent)
+        return ActionResult(ok, if (ok) "Opened Calendar to save \"$title\"." else "No Calendar app available.", intent = MayaIntent.REMINDER)
+    }
+
+    fun dispatchMediaAction(action: String): ActionResult {
+        val keyCode = when (action) {
+            "NEXT" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+            "PREV" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+        }
+        return runCatching {
+            val down = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode)
+            val up = android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, keyCode)
+            audioManager.dispatchMediaKeyEvent(down)
+            audioManager.dispatchMediaKeyEvent(up)
+            ActionResult(true, "Sent media command ($action) to active player.")
+        }.getOrElse {
+            ActionResult(false, "Could not send media command.")
+        }
+    }
+
+    fun openNearbySearch(query: String): ActionResult {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val ok = openIntentSafely(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$encoded")))
+            || openIntentSafely(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/$encoded")))
+        return ActionResult(ok, if (ok) "Searching nearby $query." else "Maps app unavailable.", intent = MayaIntent.APP_LAUNCH)
+    }
+
+    fun openEmailComposer(subject: String = ""): ActionResult {
+        val intent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:")
+            if (subject.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
+        }
+        val ok = openIntentSafely(intent)
+        return ActionResult(ok, if (ok) "Opened email composer." else "No email app available.", intent = MayaIntent.SENSITIVE_ACTION)
+    }
+
+    fun openContactsPicker(): ActionResult {
+        val intent = Intent(Intent.ACTION_VIEW, android.provider.ContactsContract.Contacts.CONTENT_URI)
+        val ok = openIntentSafely(intent)
+        return ActionResult(ok, if (ok) "Opened Contacts." else "No Contacts app available.", intent = MayaIntent.APP_LAUNCH)
+    }
+
+    fun readStorageSummary(): String {
+        return runCatching {
+            val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+            val availGb = (stat.availableBytes.toDouble() / (1024.0 * 1024.0 * 1024.0))
+            val totalGb = (stat.totalBytes.toDouble() / (1024.0 * 1024.0 * 1024.0))
+            String.format(Locale.getDefault(), "%.1f GB free of %.1f GB", availGb, totalGb)
+        }.getOrDefault("Unavailable")
+    }
+
     fun searchWeb(query: String): ActionResult {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val ok = openIntentSafely(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded")))

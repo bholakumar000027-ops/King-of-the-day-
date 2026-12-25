@@ -19,9 +19,13 @@ import com.example.data.model.InstalledAppInfo
 import com.example.data.model.MayaIntent
 import com.example.data.model.MayaLanguage
 import com.example.data.model.MayaOrbState
+import com.example.data.model.VoicePreset
 import com.example.data.preferences.MayaUserPreferences
 import com.example.domain.ai.AiRequestContext
 import com.example.domain.ai.MayaIntentClassifier
+import com.example.domain.siri.MayaSiriSkillsEngine
+import com.example.domain.siri.SiriCardType
+import com.example.domain.siri.SiriSkillResult
 import com.example.service.MayaWakeWordService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,6 +124,9 @@ class MayaMainViewModel(application: Application) : AndroidViewModel(application
     private val _pendingReminderDraftTitle = MutableStateFlow<String?>(null)
     val pendingReminderDraftTitle: StateFlow<String?> = _pendingReminderDraftTitle.asStateFlow()
 
+    private val _lastSiriCard = MutableStateFlow<SiriSkillResult?>(null)
+    val lastSiriCard: StateFlow<SiriSkillResult?> = _lastSiriCard.asStateFlow()
+
     private val _exportedJson = MutableStateFlow<String?>(null)
     val exportedJson: StateFlow<String?> = _exportedJson.asStateFlow()
 
@@ -159,7 +166,19 @@ class MayaMainViewModel(application: Application) : AndroidViewModel(application
                     speed = prefs.voiceSpeed,
                     pitch = prefs.voicePitch,
                     voiceName = prefs.selectedVoiceName,
+                    preset = VoicePreset.fromCode(prefs.voicePresetCode),
+                    naturalPauses = prefs.naturalPausesEnabled,
                 )
+            }
+        }
+        viewModelScope.launch {
+            voiceState.collect { vs ->
+                val appCtx = getApplication<Application>()
+                when {
+                    vs.isListening -> MayaWakeWordService.updateStatus(appCtx, "Listening to your command…")
+                    vs.isSpeaking -> MayaWakeWordService.updateStatus(appCtx, "Speaking in background…")
+                    else -> MayaWakeWordService.updateStatus(appCtx, "Ready in background")
+                }
             }
         }
         refreshDeviceSnapshot()
@@ -222,18 +241,29 @@ class MayaMainViewModel(application: Application) : AndroidViewModel(application
         voiceName: String,
         autoSpeak: Boolean,
         continuous: Boolean,
+        presetCode: String = preferences.value.voicePresetCode,
+        naturalPauses: Boolean = preferences.value.naturalPausesEnabled,
     ) = viewModelScope.launch {
-        prefsRepo.updateVoiceSettings(speed, pitch, voiceName, autoSpeak, continuous)
+        prefsRepo.updateVoiceSettings(speed, pitch, voiceName, autoSpeak, continuous, presetCode, naturalPauses)
     }
 
-    fun previewVoice() {
-        val lang = MayaLanguage.fromCode(preferences.value.languageCode)
+    fun previewVoice(languageOverride: MayaLanguage? = null) {
+        val lang = languageOverride ?: MayaLanguage.fromCode(preferences.value.languageCode)
         val sample = when (lang) {
-            MayaLanguage.HINDI -> "नमस्ते! मैं माया हूँ। आपकी स्मार्ट पर्सनल असिस्टेंट।"
-            MayaLanguage.ENGLISH -> "Hello! I'm MAYA, your personal assistant. How can I help you today?"
-            MayaLanguage.HINGLISH -> "Hey! Main MAYA hoon. Batao aaj main aapki kya madad kar sakti hoon?"
+            MayaLanguage.HINDI -> "नमस्ते! मैं माया हूँ। आपकी सॉफ्ट और नेचुरल पर्सनल असिस्टेंट। आज मैं आपकी क्या मदद कर सकती हूँ?"
+            MayaLanguage.ENGLISH -> "Hello! I'm MAYA, your warm and natural personal assistant. How can I make your day easier today?"
+            MayaLanguage.HINGLISH -> "Hey! Main MAYA hoon, aapki sweet aur natural personal assistant. Batao aaj kya help chahiye?"
         }
         voiceEngine.speak(sample, lang)
+    }
+
+    fun openDownloadVoicePacks() {
+        voiceEngine.openInstallTtsVoicePack()
+    }
+
+    fun refreshVoiceList() {
+        voiceEngine.refreshVoices()
+        _statusBanner.value = "Refreshed installed device voices."
     }
 
     fun setThemeMode(mode: String) = viewModelScope.launch {
@@ -429,6 +459,54 @@ class MayaMainViewModel(application: Application) : AndroidViewModel(application
         extractedTarget: String,
         missingTime: Boolean,
     ): String? {
+        // Check Siri smart skills first (calculator, conversions, timers, alarms, calendar, media, storage, fun, navigation)
+        val siriSkill = MayaSiriSkillsEngine.evaluate(rawText)
+        if (siriSkill != null) {
+            val resolvedCard = when (siriSkill.type) {
+                SiriCardType.TIMER -> {
+                    val res = phoneControl.setSystemTimer(siriSkill.timerSeconds ?: 60, "MAYA Timer")
+                    siriSkill.copy(subtitle = res.message)
+                }
+                SiriCardType.ALARM -> {
+                    val res = phoneControl.setSystemAlarm(siriSkill.alarmHour ?: 7, siriSkill.alarmMinute ?: 0, "MAYA Alarm")
+                    siriSkill.copy(subtitle = res.message)
+                }
+                SiriCardType.CALENDAR -> {
+                    val res = phoneControl.addCalendarEvent(siriSkill.calendarTitle ?: "MAYA Event")
+                    siriSkill.copy(subtitle = res.message)
+                }
+                SiriCardType.MEDIA -> {
+                    val res = phoneControl.dispatchMediaAction(siriSkill.mediaAction ?: "PLAY_PAUSE")
+                    siriSkill.copy(subtitle = res.message)
+                }
+                SiriCardType.NAVIGATION -> {
+                    val res = if (!siriSkill.nearbyQuery.isNullOrBlank()) {
+                        phoneControl.openNearbySearch(siriSkill.nearbyQuery)
+                    } else {
+                        phoneControl.openNavigation(siriSkill.navigationQuery ?: "Home")
+                    }
+                    siriSkill.copy(subtitle = res.message)
+                }
+                SiriCardType.COMMUNICATION -> {
+                    if (siriSkill.emailMode) {
+                        val res = phoneControl.openEmailComposer()
+                        siriSkill.copy(subtitle = res.message)
+                    } else siriSkill
+                }
+                SiriCardType.STORAGE -> {
+                    val summary = phoneControl.readStorageSummary()
+                    siriSkill.copy(
+                        value = summary,
+                        subtitle = "Internal phone storage",
+                        spokenReply = "You have $summary.",
+                    )
+                }
+                else -> siriSkill
+            }
+            _lastSiriCard.value = resolvedCard
+            return resolvedCard.spokenReply
+        }
+
         val lower = rawText.lowercase()
         return when (intent) {
             MayaIntent.SENSITIVE_ACTION -> {

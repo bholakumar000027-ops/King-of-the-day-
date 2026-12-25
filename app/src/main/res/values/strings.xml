@@ -39,4 +39,12 @@
     <string name="cd_favorite">Favorite</string>
     <string name="cd_onboarding_art">Holographic soundwave orb illustration</string>
     <string name="cd_explore_banner">Neural light filaments banner</string>
+    <string name="shortcut_ask_maya">Ask MAYA</string>
+    <string name="shortcut_ask_maya_long">Ask MAYA Voice Assistant</string>
+    <string name="shortcut_quick_note">Quick Note</string>
+    <string name="shortcut_quick_note_long">Create an offline note</string>
+    <string name="shortcut_reminders">Reminders</string>
+    <string name="shortcut_reminders_long">View and add reminders</string>
+    <string name="shortcut_flashlight">Flashlight</string>
+    <string name="shortcut_flashlight_long">Toggle phone flashlight</string>
 </resources>

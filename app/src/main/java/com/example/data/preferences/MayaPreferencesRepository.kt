@@ -21,8 +21,10 @@ data class MayaUserPreferences(
     val userEmail: String = "",
     val languageCode: String = "hinglish",
     val autoDetectLanguage: Boolean = true,
-    val voiceSpeed: Float = 0.96f,
-    val voicePitch: Float = 1.08f,
+    val voiceSpeed: Float = 0.94f,
+    val voicePitch: Float = 1.07f,
+    val voicePresetCode: String = "SOFT_WARM",
+    val naturalPausesEnabled: Boolean = true,
     val selectedVoiceName: String = "",
     val autoSpeakReplies: Boolean = true,
     val continuousConversation: Boolean = false,
@@ -49,6 +51,8 @@ class MayaPreferencesRepository(private val context: Context) {
         val AUTO_DETECT_LANGUAGE = booleanPreferencesKey("auto_detect_language")
         val VOICE_SPEED = floatPreferencesKey("voice_speed")
         val VOICE_PITCH = floatPreferencesKey("voice_pitch")
+        val VOICE_PRESET_CODE = stringPreferencesKey("voice_preset_code")
+        val NATURAL_PAUSES_ENABLED = booleanPreferencesKey("natural_pauses_enabled")
         val SELECTED_VOICE_NAME = stringPreferencesKey("selected_voice_name")
         val AUTO_SPEAK_REPLIES = booleanPreferencesKey("auto_speak_replies")
         val CONTINUOUS_CONVERSATION = booleanPreferencesKey("continuous_conversation")
@@ -72,8 +76,10 @@ class MayaPreferencesRepository(private val context: Context) {
             userEmail = prefs[Keys.USER_EMAIL] ?: "",
             languageCode = prefs[Keys.LANGUAGE_CODE] ?: "hinglish",
             autoDetectLanguage = prefs[Keys.AUTO_DETECT_LANGUAGE] ?: true,
-            voiceSpeed = prefs[Keys.VOICE_SPEED] ?: 0.96f,
-            voicePitch = prefs[Keys.VOICE_PITCH] ?: 1.08f,
+            voiceSpeed = prefs[Keys.VOICE_SPEED] ?: 0.94f,
+            voicePitch = prefs[Keys.VOICE_PITCH] ?: 1.07f,
+            voicePresetCode = prefs[Keys.VOICE_PRESET_CODE] ?: "SOFT_WARM",
+            naturalPausesEnabled = prefs[Keys.NATURAL_PAUSES_ENABLED] ?: true,
             selectedVoiceName = prefs[Keys.SELECTED_VOICE_NAME] ?: "",
             autoSpeakReplies = prefs[Keys.AUTO_SPEAK_REPLIES] ?: true,
             continuousConversation = prefs[Keys.CONTINUOUS_CONVERSATION] ?: false,
@@ -129,10 +135,14 @@ class MayaPreferencesRepository(private val context: Context) {
         voiceName: String,
         autoSpeak: Boolean,
         continuous: Boolean,
+        presetCode: String = "SOFT_WARM",
+        naturalPauses: Boolean = true,
     ) {
         context.mayaDataStore.edit {
             it[Keys.VOICE_SPEED] = speed.coerceIn(0.6f, 1.5f)
             it[Keys.VOICE_PITCH] = pitch.coerceIn(0.7f, 1.4f)
+            it[Keys.VOICE_PRESET_CODE] = presetCode
+            it[Keys.NATURAL_PAUSES_ENABLED] = naturalPauses
             it[Keys.SELECTED_VOICE_NAME] = voiceName
             it[Keys.AUTO_SPEAK_REPLIES] = autoSpeak
             it[Keys.CONTINUOUS_CONVERSATION] = continuous

@@ -149,66 +149,198 @@ fun SettingsHubScreen(
 fun VoiceSettingsScreen(
     prefs: MayaUserPreferences,
     voiceState: VoiceEngineState,
-    onSave: (Float, Float, String, Boolean, Boolean) -> Unit,
-    onPreview: () -> Unit,
+    onSave: (Float, Float, String, Boolean, Boolean, String, Boolean) -> Unit,
+    onPreview: (MayaLanguage?) -> Unit,
     onStop: () -> Unit,
+    onRefreshVoices: () -> Unit,
+    onDownloadVoicePacks: () -> Unit,
     onBack: () -> Unit,
 ) {
     var speed by remember(prefs.voiceSpeed) { mutableFloatStateOf(prefs.voiceSpeed) }
     var pitch by remember(prefs.voicePitch) { mutableFloatStateOf(prefs.voicePitch) }
+    var presetCode by remember(prefs.voicePresetCode) { mutableStateOf(prefs.voicePresetCode) }
+    var naturalPauses by remember(prefs.naturalPausesEnabled) { mutableStateOf(prefs.naturalPausesEnabled) }
     var selectedVoice by remember(prefs.selectedVoiceName) { mutableStateOf(prefs.selectedVoiceName) }
     var autoSpeak by remember(prefs.autoSpeakReplies) { mutableStateOf(prefs.autoSpeakReplies) }
     var continuous by remember(prefs.continuousConversation) { mutableStateOf(prefs.continuousConversation) }
+    var previewLang by remember(prefs.languageCode) { mutableStateOf(MayaLanguage.fromCode(prefs.languageCode)) }
 
     MayaBackdrop {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                MayaTopBar(title = "Voice Settings", subtitle = "Soft natural female voice tuning", onBack = onBack)
+                MayaTopBar(
+                    title = "Voice Settings",
+                    subtitle = "Premium natural female voice tuning",
+                    onBack = onBack,
+                    actions = {
+                        OutlinedButton(onClick = onRefreshVoices) {
+                            Text("Refresh")
+                        }
+                    },
+                )
             }
 
+            // Active Voice Banner
+            item {
+                MayaGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f),
+                ) {
+                    Text(
+                        text = "ACTIVE VOICE • ${voiceState.activeVoiceQuality.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = voiceState.activeVoiceName.ifBlank { "Auto-selecting best soft female voice…" },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Hindi & English auto-switch per reply with natural sentence pauses and warm prosody.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // Voice Personality Presets
+            item {
+                Text("Voice Personality Presets", style = MaterialTheme.typography.titleLarge)
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.example.data.model.VoicePreset.entries.forEach { preset ->
+                        val active = presetCode == preset.code
+                        MayaGlassCard(
+                            onClick = {
+                                presetCode = preset.code
+                                speed = preset.speed
+                                pitch = preset.pitch
+                                onSave(speed, pitch, selectedVoice, autoSpeak, continuous, presetCode, naturalPauses)
+                                onPreview(previewLang)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("voice_preset_${preset.code.lowercase()}"),
+                            borderColor = if (active) MaterialTheme.colorScheme.primary else LocalMayaColors.current.cardBorder,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(
+                                    selected = active,
+                                    onClick = {
+                                        presetCode = preset.code
+                                        speed = preset.speed
+                                        pitch = preset.pitch
+                                        onSave(speed, pitch, selectedVoice, autoSpeak, continuous, presetCode, naturalPauses)
+                                        onPreview(previewLang)
+                                    },
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(preset.label, style = MaterialTheme.typography.titleMedium)
+                                    Text(preset.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(
+                                    "${String.format("%.2f", preset.speed)}x • ${String.format("%.2f", preset.pitch)}p",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Fine Tuning & Multilingual Preview
             item {
                 MayaGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Speech Speed (${String.format("%.2f", speed)}x)", style = MaterialTheme.typography.labelLarge)
+                    Text("Fine-Tune Speech Speed (${String.format("%.2f", speed)}x)", style = MaterialTheme.typography.labelLarge)
                     Slider(
                         value = speed,
                         onValueChange = { speed = it },
-                        onValueChangeFinished = { onSave(speed, pitch, selectedVoice, autoSpeak, continuous) },
+                        onValueChangeFinished = {
+                            onSave(speed, pitch, selectedVoice, autoSpeak, continuous, presetCode, naturalPauses)
+                        },
                         valueRange = 0.65f..1.45f,
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Voice Pitch (${String.format("%.2f", pitch)})", style = MaterialTheme.typography.labelLarge)
+                    Text("Fine-Tune Voice Pitch (${String.format("%.2f", pitch)})", style = MaterialTheme.typography.labelLarge)
                     Slider(
                         value = pitch,
                         onValueChange = { pitch = it },
-                        onValueChangeFinished = { onSave(speed, pitch, selectedVoice, autoSpeak, continuous) },
-                        valueRange = 0.75f..1.35f,
+                        onValueChangeFinished = {
+                            onSave(speed, pitch, selectedVoice, autoSpeak, continuous, presetCode, naturalPauses)
+                        },
+                        valueRange = 0.75f..1.38f,
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Preview Language", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MayaLanguage.entries.forEach { lang ->
+                            androidx.compose.material3.FilterChip(
+                                selected = previewLang == lang,
+                                onClick = { previewLang = lang },
+                                label = { Text(lang.label) },
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onPreview, modifier = Modifier.weight(1f).testTag("voice_preview_button")) {
+                        Button(
+                            onClick = { onPreview(previewLang) },
+                            modifier = Modifier.weight(1f).testTag("voice_preview_button"),
+                        ) {
                             Icon(Icons.Default.VolumeUp, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Preview Voice")
+                            Text("Preview ${previewLang.label}")
                         }
                         OutlinedButton(onClick = onStop) { Text("Stop") }
                     }
                 }
             }
 
+            // Natural Delivery Options
             item {
                 MayaGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingToggleRow("Natural Breathing Pauses", "Add soft pauses & gentle pitch lift on questions", naturalPauses) {
+                        naturalPauses = it
+                        onSave(speed, pitch, selectedVoice, autoSpeak, continuous, presetCode, naturalPauses)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                     SettingToggleRow("Auto-speak Replies", "Speak responses aloud automatically", autoSpeak) {
                         autoSpeak = it
-                        onSave(speed, pitch, selectedVoice, autoSpeak, continuous)
+                        onSave(speed, pitch, selectedVoice, autoSpeak, continuous, presetCode, naturalPauses)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     SettingToggleRow("Continuous Conversation", "Re-open mic after MAYA finishes speaking", continuous) {
                         continuous = it
-                        onSave(speed, pitch, selectedVoice, autoSpeak, continuous)
+                        onSave(speed, pitch, selectedVoice, autoSpeak, continuous, presetCode, naturalPauses)
+                    }
+                }
+            }
+
+            // Download Better Voices CTA
+            item {
+                MayaGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Want Even More Human Sound?", style = MaterialTheme.typography.titleMedium)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        "Download Google's official Hindi (India) & English (India) HD female neural voice packs directly in Android Settings.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onDownloadVoicePacks,
+                        modifier = Modifier.fillMaxWidth().testTag("download_voice_packs_button"),
+                    ) {
+                        Text("Download HD Voice Packs")
                     }
                 }
             }
@@ -216,7 +348,7 @@ fun VoiceSettingsScreen(
             item {
                 Text("Installed Device Voices", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "Best available local female Hindi/English voices appear first.",
+                    "Ranked automatically with premium neural female Hindi & English voices first.",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -226,7 +358,7 @@ fun VoiceSettingsScreen(
                 item {
                     MayaGlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "Using system default TextToSpeech voice. Install Google Speech Services Hindi/India voice packs in Android Settings for even richer sound.",
+                            "Using system default TextToSpeech voice tuned for soft female delivery. Tap 'Download HD Voice Packs' above to add neural Hindi/English voices.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -236,21 +368,28 @@ fun VoiceSettingsScreen(
                     MayaGlassCard(
                         onClick = {
                             selectedVoice = voice.name
-                            onSave(speed, pitch, selectedVoice, autoSpeak, continuous)
+                            onSave(speed, pitch, selectedVoice, autoSpeak, continuous, presetCode, naturalPauses)
+                            onPreview(if (voice.localeTag.startsWith("hi")) MayaLanguage.HINDI else previewLang)
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        borderColor = if (selectedVoice == voice.name) MaterialTheme.colorScheme.primary else LocalMayaColors.current.cardBorder,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(
                                 selected = selectedVoice == voice.name,
                                 onClick = {
                                     selectedVoice = voice.name
-                                    onSave(speed, pitch, selectedVoice, autoSpeak, continuous)
+                                    onSave(speed, pitch, selectedVoice, autoSpeak, continuous, presetCode, naturalPauses)
+                                    onPreview(if (voice.localeTag.startsWith("hi")) MayaLanguage.HINDI else previewLang)
                                 },
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(voice.displayName, style = MaterialTheme.typography.titleMedium)
-                                Text(voice.localeTag, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    "${voice.localeTag} • ${voice.qualityLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (voice.isFemaleHint) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -391,6 +530,34 @@ fun WakeWordSettingsScreen(
                         checked = prefs.wakeWordBatterySaver,
                         onCheckedChange = onToggleBatterySaver,
                     )
+                }
+            }
+            item {
+                MayaGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Minimize & Background Voice", style = MaterialTheme.typography.titleMedium)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        "• Tap 'Minimize App' inside Siri Mode or Voice Assistant so MAYA keeps speaking replies while you use other apps.\n" +
+                            "• Add the 'MAYA AI' Quick Settings Tile from your notification shade to summon MAYA over any app.\n" +
+                            "• Long-press the MAYA app icon for Ask MAYA, Quick Note, Reminders & Flashlight shortcuts.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Open Battery Optimization Settings")
+                    }
                 }
             }
         }

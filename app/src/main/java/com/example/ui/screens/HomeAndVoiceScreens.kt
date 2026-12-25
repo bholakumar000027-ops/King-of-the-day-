@@ -533,6 +533,13 @@ fun VoiceAssistantScreen(
                 title = "Voice Assistant",
                 subtitle = voiceState.activeVoiceName.ifBlank { "Ready • ${currentLanguage.label}" },
                 onBack = onBack,
+                actions = {
+                    OutlinedButton(onClick = {
+                        (context as? android.app.Activity)?.moveTaskToBack(true)
+                    }) {
+                        Text("Minimize")
+                    }
+                },
             )
 
             Row(

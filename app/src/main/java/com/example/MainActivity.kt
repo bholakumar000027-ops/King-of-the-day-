@@ -3,6 +3,7 @@ package com.example
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -41,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,7 +61,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.model.MayaLanguage
+import com.example.service.MayaQuickTileService
 import com.example.ui.components.MayaConfirmDialog
+import com.example.ui.components.SiriCommandSheet
 import com.example.ui.navigation.MayaRoutes
 import com.example.ui.screens.AboutMayaScreen
 import com.example.ui.screens.ChatScreen
@@ -94,22 +100,41 @@ private data class MayaBottomTab(
 )
 
 class MainActivity : ComponentActivity() {
+    private val pendingShortcutAction = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingShortcutAction.value = intent?.action
         enableEdgeToEdge()
         setContent {
             val viewModel: MayaMainViewModel = viewModel()
             val prefs by viewModel.preferences.collectAsStateWithLifecycle()
 
             MayaTheme(themeMode = prefs.themeMode) {
-                MayaAppRoot(viewModel = viewModel)
+                MayaAppRoot(
+                    viewModel = viewModel,
+                    shortcutAction = pendingShortcutAction.value,
+                    onConsumeShortcut = { pendingShortcutAction.value = null },
+                    onMinimizeApp = { moveTaskToBack(true) },
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingShortcutAction.value = intent.action
     }
 }
 
 @Composable
-fun MayaAppRoot(viewModel: MayaMainViewModel) {
+fun MayaAppRoot(
+    viewModel: MayaMainViewModel,
+    shortcutAction: String? = null,
+    onConsumeShortcut: () -> Unit = {},
+    onMinimizeApp: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -131,12 +156,14 @@ fun MayaAppRoot(viewModel: MayaMainViewModel) {
     val recentNotifications by viewModel.recentNotifications.collectAsStateWithLifecycle()
     val isGenerating by viewModel.isGenerating.collectAsStateWithLifecycle()
     val lastReply by viewModel.lastAssistantReply.collectAsStateWithLifecycle()
+    val lastSiriCard by viewModel.lastSiriCard.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val pendingConfirm by viewModel.pendingConfirmation.collectAsStateWithLifecycle()
     val pendingReminderDraft by viewModel.pendingReminderDraftTitle.collectAsStateWithLifecycle()
     val exportedJson by viewModel.exportedJson.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val showSiriSheet = remember { mutableStateOf(false) }
 
     LaunchedEffect(statusBanner) {
         val msg = statusBanner ?: return@LaunchedEffect
@@ -147,6 +174,27 @@ fun MayaAppRoot(viewModel: MayaMainViewModel) {
     LaunchedEffect(pendingReminderDraft) {
         if (!pendingReminderDraft.isNullOrBlank() && currentRoute != MayaRoutes.REMINDERS) {
             navController.navigate(MayaRoutes.REMINDERS)
+        }
+    }
+
+    LaunchedEffect(shortcutAction) {
+        when (shortcutAction) {
+            MayaQuickTileService.ACTION_OPEN_SIRI_OVERLAY -> {
+                showSiriSheet.value = true
+                onConsumeShortcut()
+            }
+            MayaQuickTileService.ACTION_OPEN_QUICK_NOTE -> {
+                navController.navigate(MayaRoutes.NOTES)
+                onConsumeShortcut()
+            }
+            MayaQuickTileService.ACTION_OPEN_REMINDERS -> {
+                navController.navigate(MayaRoutes.REMINDERS)
+                onConsumeShortcut()
+            }
+            MayaQuickTileService.ACTION_TOGGLE_FLASHLIGHT -> {
+                viewModel.toggleFlashlight()
+                onConsumeShortcut()
+            }
         }
     }
 
@@ -176,6 +224,18 @@ fun MayaAppRoot(viewModel: MayaMainViewModel) {
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            if (showBottomBar && currentRoute != MayaRoutes.CHAT) {
+                ExtendedFloatingActionButton(
+                    onClick = { showSiriSheet.value = true },
+                    icon = { Icon(Icons.Filled.Mic, contentDescription = null) },
+                    text = { Text("Ask MAYA") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.testTag("fab_ask_maya_siri"),
+                )
+            }
+        },
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(
@@ -440,11 +500,13 @@ fun MayaAppRoot(viewModel: MayaMainViewModel) {
                     VoiceSettingsScreen(
                         prefs = prefs,
                         voiceState = voiceState,
-                        onSave = { speed, pitch, voice, auto, cont ->
-                            viewModel.updateVoiceSettings(speed, pitch, voice, auto, cont)
+                        onSave = { speed, pitch, voice, auto, cont, preset, pauses ->
+                            viewModel.updateVoiceSettings(speed, pitch, voice, auto, cont, preset, pauses)
                         },
-                        onPreview = { viewModel.previewVoice() },
+                        onPreview = { lang -> viewModel.previewVoice(lang) },
                         onStop = { viewModel.voiceEngine.stopSpeaking() },
+                        onRefreshVoices = { viewModel.refreshVoiceList() },
+                        onDownloadVoicePacks = { viewModel.openDownloadVoicePacks() },
                         onBack = { navController.popBackStack() },
                     )
                 }
@@ -530,6 +592,31 @@ fun MayaAppRoot(viewModel: MayaMainViewModel) {
                 }
             }
         }
+    }
+
+    if (showSiriSheet.value) {
+        SiriCommandSheet(
+            orbState = orbState,
+            voiceState = voiceState,
+            lastReply = lastReply,
+            activeCard = lastSiriCard,
+            isBackgroundVoiceOn = prefs.wakeWordEnabled || isWakeRunning,
+            reducedMotion = prefs.reducedMotion,
+            onSubmitText = { viewModel.sendUserPrompt(it, speakReply = true) },
+            onStartListening = { viewModel.startVoiceInput() },
+            onStopListening = { viewModel.voiceEngine.stopListening() },
+            onStopSpeaking = { viewModel.voiceEngine.stopSpeaking() },
+            onMinimizeToBackground = {
+                showSiriSheet.value = false
+                onMinimizeApp()
+            },
+            onToggleBackgroundVoice = { viewModel.setWakeWordEnabled(it) },
+            onOpenFullVoice = {
+                showSiriSheet.value = false
+                navController.navigate(MayaRoutes.VOICE)
+            },
+            onDismiss = { showSiriSheet.value = false },
+        )
     }
 
     pendingConfirm?.let { confirm ->

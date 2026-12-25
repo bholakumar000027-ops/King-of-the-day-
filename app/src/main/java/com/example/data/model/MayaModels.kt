@@ -91,12 +91,33 @@ data class ExploreCategoryItem(
     val tag: String,
 )
 
+enum class VoicePreset(
+    val code: String,
+    val label: String,
+    val subtitle: String,
+    val speed: Float,
+    val pitch: Float,
+    val sentencePauseMs: Long,
+) {
+    SOFT_WARM("SOFT_WARM", "Soft & Warm", "Gentle, caring & human-like (Default)", 0.94f, 1.07f, 220L),
+    NATURAL("NATURAL", "Natural", "Balanced everyday conversation", 1.00f, 1.02f, 170L),
+    SWEET_EXPRESSIVE("SWEET", "Sweet & Bright", "Cheerful, lively & expressive tone", 0.98f, 1.12f, 190L),
+    CALM_SOOTHING("CALM", "Calm & Soothing", "Relaxed, slow & comforting delivery", 0.86f, 1.00f, 300L);
+
+    companion object {
+        fun fromCode(code: String): VoicePreset =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: SOFT_WARM
+    }
+}
+
 data class VoiceOption(
     val name: String,
     val displayName: String,
     val localeTag: String,
     val isFemaleHint: Boolean,
     val isOffline: Boolean,
+    val qualityScore: Int = 0,
+    val qualityLabel: String = "Standard",
 )
 
 data class NotificationPreview(
