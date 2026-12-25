@@ -45,9 +45,22 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug
 
+      - name: Rename installable APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/MAYA-AI-v1.0.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MAYA-AI-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: MAYA-AI-v1.0-apk
+          path: dist/MAYA-AI-v1.0.apk
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: MAYA AI Assistant (Installable APK)
+          body: Download `MAYA-AI-v1.0.apk` below and install it on your Android phone.
+          files: dist/MAYA-AI-v1.0.apk
